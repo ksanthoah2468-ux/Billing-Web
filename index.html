@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mart Billing</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="bar no-print">
+      <h1>Mart Billing</h1>
+      <nav>
+        <button data-tab="dash">🏠 Home</button><button data-tab="editor">🧾 Bill</button
+        ><button data-tab="history">📁 Saved bills</button
+        ><button data-tab="customers">Customers</button><button data-tab="products">Products</button
+        ><button data-tab="purchases">Purchases</button><button data-tab="payments">Payments</button
+        ><button data-tab="expenses">Expense / income</button
+        ><button data-tab="report">Report</button>
+      </nav>
+    </header>
+
+    <main>
+      <section id="editor">
+        <div class="actions no-print">
+          <button id="new">New bill</button>
+          <button id="save" class="primary">Save invoice</button>
+          <button id="print">Print / Save as PDF</button>
+          <label
+            >Currency
+            <select id="symbol">
+              <option>₹</option>
+              <option>$</option>
+              <option>€</option>
+              <option>£</option>
+              <option>AED</option>
+            </select></label
+          >
+          <label
+            >Tax
+            <select data-m="taxMode">
+              <option value="gst">CGST + SGST</option>
+              <option value="flat">Flat tax</option>
+            </select></label
+          >
+          <label id="flatBox"
+            >Flat rate % <input data-m="flatRate" type="number" min="0" max="100" step="any"
+          /></label>
+        </div>
+
+        <article class="sheet">
+          <div class="cols">
+            <fieldset class="seller">
+              <legend>Seller</legend>
+              <label><span>Business name</span><input data-s="name" class="big" /></label>
+              <label><span>Address</span><textarea data-s="address" rows="2"></textarea></label>
+              <label><span>Phone</span><input data-s="phone" type="tel" /></label>
+              <label><span>Email</span><input data-s="email" type="email" /></label>
+              <label><span>GSTIN / Tax ID</span><input data-s="gstin" /></label>
+            </fieldset>
+            <fieldset>
+              <legend>Invoice</legend>
+              <label><span>Number</span><input data-m="number" /></label>
+              <label><span>Date</span><input data-m="date" type="date" /></label>
+              <label><span>Due date</span><input data-m="due" type="date" /></label>
+              <label
+                ><span>Status</span
+                ><select data-m="status">
+                  <option>Unpaid</option>
+                  <option>Partial</option>
+                  <option>Paid</option>
+                </select></label
+              >
+              <label id="paidBox"
+                ><span>Amount paid</span><input data-m="paid" type="number" min="0" step="0.01"
+              /></label>
+            </fieldset>
+          </div>
+
+          <fieldset class="customer">
+            <legend>Bill to</legend>
+            <label><span>Customer name</span><input data-c="name" /></label>
+            <label><span>Phone</span><input data-c="phone" type="tel" /></label>
+            <label><span>Email</span><input data-c="email" type="email" /></label>
+            <label
+              ><span>Billing address</span><textarea data-c="address" rows="2"></textarea>
+            </label>
+          </fieldset>
+
+          <table class="items">
+            <thead>
+              <tr>
+                <th>Item / description</th>
+                <th>Qty</th>
+                <th>Rate</th>
+                <th>Disc %</th>
+                <th>Tax %</th>
+                <th>Line total</th>
+                <th class="no-print"><span class="sr">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <button id="add" class="no-print">Add item</button>
+
+          <div class="cols foot">
+            <label class="notes"
+              ><span>Notes / terms and conditions</span
+              ><textarea data-m="notes" rows="4"></textarea>
+            </label>
+            <dl id="totals" aria-live="polite"></dl>
+          </div>
+        </article>
+      </section>
+
+      <section id="history" hidden>
+        <div class="actions">
+          <input
+            id="search"
+            type="search"
+            placeholder="Search customer or invoice number"
+            aria-label="Search invoices"
+          />
+          <select id="filter" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option>Paid</option>
+            <option>Unpaid</option>
+            <option>Partial</option>
+          </select>
+          <button id="csv">Export CSV</button>
+          <button id="backup">Back up (JSON)</button>
+          <label class="file"
+            >Restore backup <input id="restore" type="file" accept=".json,application/json"
+          /></label>
+        </div>
+        <ul id="list"></ul>
+      </section>
+      <section id="dash" hidden></section>
+      <section id="customers" hidden></section>
+      <section id="products" hidden></section>
+      <section id="purchases" hidden></section>
+      <section id="payments" hidden></section>
+      <section id="expenses" hidden></section>
+      <section id="report" hidden></section>
+    </main>
+
+    <div id="toast" role="status"></div>
+    <script src="script.js"></script>
+  </body>
+</html>
