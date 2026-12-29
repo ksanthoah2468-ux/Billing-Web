@@ -83,28 +83,7 @@ function calcTotals(inv) {
 /* ---------- State ---------- */
 let invoice;
 let dirty = false;
-function nextPid(list) {
-  const used = list.map((p) => Number(/^P(\d+)$/i.exec(p.pid || '')?.[1] || 0));
-  return 'P' + String(Math.max(0, ...used) + 1).padStart(3, '0');
-}
-/* Saved products. Any saved before IDs existed get one now. */
-function productList() {
-  const list = Store.get('products', []);
-  const missing = list.filter((p) => !p.pid);
-  missing.reverse().forEach((p) => (p.pid = nextPid(list)));
-  if (missing.length) Store.set('products', list);
-  return list;
-}
-function fillProductLists() {
-  const list = productList();
-  $('#product-ids').replaceChildren(
-    ...list.map((p) => el('option', { value: p.pid, label: p.name })),
-  );
-  $('#product-names').replaceChildren(
-    ...list.map((p) => el('option', { value: p.name, label: p.pid })),
-  );
-}
-const newItem = () => ({ pid: '', name: '', qty: 1, rate: 0, discount: 0, tax: 18 });
+const newItem = () => ({ name: '', qty: 1, rate: 0, discount: 0, tax: 18 });
 const history = () => Store.get('invoices', []);
 
 function nextNumber(date) {
@@ -151,7 +130,6 @@ function fillForm() {
 
 function renderRows() {
   const columns = [
-    ['pid', 'Product ID'],
     ['name', 'Item'],
     ['qty', 'Qty'],
     ['rate', 'Rate'],
@@ -163,17 +141,16 @@ function renderRows() {
       const row = el('tr');
       row.dataset.index = index;
       columns.forEach(([key, label]) => {
-        const isText = key === 'pid' || key === 'name';
-        const input = isText
-          ? el('input', { placeholder: key === 'pid' ? 'ID' : 'Item name', autocomplete: 'off' })
-          : el('input', { type: 'number', min: 0, step: 'any' });
-        if (isText) input.setAttribute('list', key === 'pid' ? 'product-ids' : 'product-names');
+        const input =
+          key === 'name'
+            ? el('textarea', { rows: 1, placeholder: 'Item name' })
+            : el('input', { type: 'number', min: 0, step: 'any' });
         if (key === 'discount' || key === 'tax') input.max = 100;
         input.dataset.key = key;
         input.ariaLabel = label;
         const flat = key === 'tax' && invoice.taxMode === 'flat';
         input.disabled = flat;
-        input.value = flat ? invoice.flatRate : (item[key] ?? '');
+        input.value = flat ? invoice.flatRate : item[key];
         const cell = el('td', {}, input);
         cell.dataset.label = label;
         row.append(cell);
@@ -191,7 +168,6 @@ function renderRows() {
       return row;
     }),
   );
-  fillProductLists();
 }
 
 /* Recalculate everything that is derived from the invoice. */
@@ -235,7 +211,7 @@ function update() {
 
 /* Textareas clip when printed, so print a plain copy. Also hide empty fields. */
 function syncPrintMirrors() {
-  $$('textarea, #rows [data-key="name"]').forEach((area) => {
+  $$('textarea').forEach((area) => {
     if (!area.nextElementSibling?.classList.contains('mirror'))
       area.after(el('div', { className: 'mirror' }));
     area.nextElementSibling.textContent = area.value;
@@ -267,7 +243,6 @@ function validate() {
   $$('#rows tr').forEach((row) =>
     $$('[data-key]', row).forEach((input) => {
       const key = input.dataset.key;
-      if (key === 'pid') return;
       if (
         key === 'name'
           ? !input.value.trim()
@@ -413,7 +388,6 @@ function showTab(name) {
   $$('main > section').forEach((s) => (s.hidden = s.id !== name));
   $$('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   if (name === 'history') renderHistory();
-  if (name === 'editor') fillProductLists();
 }
 
 /* ---------- Export, backup, restore ---------- */
@@ -556,7 +530,7 @@ $('#add').onclick = () => {
   dirty = true;
   renderRows();
   update();
-  $('#rows tr:last-child [data-key="pid"]').focus();
+  $('#rows tr:last-child textarea').focus();
 };
 $('#rows').addEventListener('click', ({ target }) => {
   if (target.dataset.remove === undefined) return;
@@ -587,14 +561,9 @@ const cur = () => Store.get('symbol', '₹');
 const rs = (p) => money(p, cur());
 const paise = (v) => round(num(v) * 100);
 const COLORS = ['#1b7f4b', '#f2b705', '#e8590c', '#b3261e', '#3b5bdb', '#7048a8'];
-/* The financial year runs April to March, worked out from the browser's date. */
-const fyStart = (d = new Date()) => d.getFullYear() - (d.getMonth() < 3 ? 1 : 0);
-let pickedYear = null; // null means follow the current year
-const session = () => pickedYear ?? fyStart();
-const monthName = (m, options) =>
-  new Date(m + '-01T00:00').toLocaleDateString('en-IN', options);
+let session = Number(localDate().slice(0, 4)) - (Number(localDate().slice(5, 7)) < 4 ? 1 : 0);
 const months = () =>
-  Array.from({ length: 12 }, (_, i) => localDate(new Date(session(), 3 + i, 1)).slice(0, 7));
+  Array.from({ length: 12 }, (_, i) => localDate(new Date(session, 3 + i, 1)).slice(0, 7));
 const saleDocs = () =>
   history()
     .filter((i) => i.symbol === cur())
@@ -650,7 +619,7 @@ function svg(series, line) {
   const max = Math.max(1, ...series.flat());
   const box = el('div');
   box.innerHTML =
-    '<svg viewBox="0 0 240 100" preserveAspectRatio="none" role="img" aria-label="Monthly chart, April to March">' +
+    '<svg viewBox="0 0 240 100" preserveAspectRatio="none" role="img" aria-label="April to March chart">' +
     series
       .map((values, s) =>
         line
@@ -663,11 +632,7 @@ function svg(series, line) {
               .join(''),
       )
       .join('') +
-    '</svg><div class="months">' +
-    months()
-      .map((m) => `<span>${monthName(m, { month: 'short' })}\n${m.slice(2, 4)}</span>`)
-      .join('') +
-    '</div>';
+    '</svg><small>April to March</small>';
   return box;
 }
 const legend = (items) =>
@@ -716,13 +681,13 @@ function renderDash() {
     'select',
     { ariaLabel: 'Financial year' },
     ...[0, 1, 2, 3].map((k) => {
-      const y = fyStart() - k;
+      const y = Number(localDate().slice(0, 4)) - k;
       return el('option', { value: y, textContent: `${y}-${y + 1}` });
     }),
   );
-  pick.value = session();
+  pick.value = session;
   pick.onchange = () => {
-    pickedYear = Number(pick.value) === fyStart() ? null : Number(pick.value);
+    session = Number(pick.value);
     renderDash();
   };
   const refresh = el('button', { textContent: 'Refresh' });
@@ -753,7 +718,7 @@ function renderDash() {
     el(
       'div',
       { className: 'actions' },
-      el('strong', { textContent: `Welcome, ${Store.get('seller', {}).name || 'shop owner'}, year ${session()}-${session() + 1}` }),
+      el('strong', { textContent: `Welcome, ${Store.get('seller', {}).name || 'shop owner'}` }),
       pick,
       refresh,
     ),
@@ -794,7 +759,6 @@ function renderDash() {
 /* One form-and-table manager drives products, purchases and expenses. */
 const FORMS = {
   products: [
-    ['pid', 'Product ID'],
     ['name', 'Product name'],
     ['rate', 'Rate', 'number'],
     ['tax', 'GST %', 'number'],
@@ -820,13 +784,6 @@ function checkRow(key, row) {
   if (FORMS[key].some(([name, , type]) => !type && !row[name].trim()))
     return 'Text fields cannot be blank.';
   if (Number(row.tax) > 100 || Number(row.gst) > 100) return 'GST cannot be more than 100%.';
-  if (
-    key === 'products' &&
-    productList().some(
-      (p) => p.id !== row.id && p.pid.toLowerCase() === row.pid.trim().toLowerCase(),
-    )
-  )
-    return 'That product ID is already used. Choose another.';
   if (key !== 'purchases') return '';
   if (row.due < row.date) return 'Due date cannot be before the purchase date.';
   const total = paise(row.amount) + round((paise(row.amount) * num(row.gst, 100)) / 100);
@@ -834,7 +791,6 @@ function checkRow(key, row) {
 }
 
 function renderForm(key, editing) {
-  if (key === 'products') productList();
   const fields = FORMS[key].map(([name, label, type = 'text']) => {
     const input = Array.isArray(type)
       ? el('select', {}, ...type.map((o) => el('option', { textContent: o })))
@@ -842,14 +798,7 @@ function renderForm(key, editing) {
     if (type === 'number') Object.assign(input, { min: 0, step: 'any' });
     input.name = name;
     input.value =
-      editing?.[name] ??
-      (name === 'pid'
-        ? nextPid(productList())
-        : type === 'date'
-          ? localDate()
-          : Array.isArray(type)
-            ? type[0]
-            : '');
+      editing?.[name] ?? (type === 'date' ? localDate() : Array.isArray(type) ? type[0] : '');
     return el('label', {}, label, input);
   });
   const form = el(
@@ -861,7 +810,6 @@ function renderForm(key, editing) {
   form.onsubmit = (e) => {
     e.preventDefault();
     const row = { ...Object.fromEntries(new FormData(form)), id: editing?.id || uid() };
-    if (row.pid) row.pid = row.pid.trim();
     const problem = checkRow(key, row);
     if (problem) return toast(problem, true);
     const list = Store.get(key, []).filter((x) => x.id !== row.id);
@@ -964,13 +912,10 @@ function renderReport() {
       ['Month', 'Sales', 'Purchases', 'Expenses', 'Other income', 'Net'],
       months().map((m) => {
         const [s, p, e, i] = lists.map((l) => sum(inMonth(l, m)));
-        return [
-          monthName(m, { month: 'long', year: 'numeric' }),
-          ...[s, p, e, i, s - p - e + i].map(rs),
-        ];
+        return [m, ...[s, p, e, i, s - p - e + i].map(rs)];
       }),
     ),
-    text(`Financial year ${session()}-${session() + 1}. Net includes GST.`),
+    text(`Financial year ${session}-${session + 1}. Net includes GST.`),
   );
 }
 
@@ -985,29 +930,18 @@ const VIEWS = {
 };
 $$('[data-tab]').forEach((b) => b.addEventListener('click', () => VIEWS[b.dataset.tab]?.()));
 
-/* Picking a product ID or a product name in a bill fills in the rest. */
+/* Typing a saved product name in a bill fills its rate and GST. */
 $('#rows').addEventListener('change', ({ target }) => {
-  const key = target.dataset.key;
-  if (key !== 'pid' && key !== 'name') return;
-  const row = target.closest('tr');
-  const item = invoice.items[row.dataset.index];
-  const value = target.value.trim().toLowerCase();
-  const list = productList();
-  const sameName = (p) => p.name.toLowerCase() === value;
-  const match =
-    key === 'pid'
-      ? list.find((p) => p.pid.toLowerCase() === value)
-      : list.find((p) => sameName(p) && p.pid === item.pid) || list.find(sameName);
-  if (match) {
-    Object.assign(item, { pid: match.pid, name: match.name, rate: match.rate, tax: match.tax });
-    $$('[data-key]', row).forEach((input) => {
-      if (input.disabled || !(input.dataset.key in match)) return;
-      input.value = match[input.dataset.key];
-      input.classList.remove('invalid');
-    });
-  } else if (key === 'name') {
-    item.pid = $('[data-key="pid"]', row).value = '';
-  } else if (value) toast('No product has that ID. Add it under Products.', true);
+  if (target.dataset.key !== 'name') return;
+  const match = Store.get('products', []).find(
+    (p) => p.name.toLowerCase() === target.value.trim().toLowerCase(),
+  );
+  if (!match) return;
+  Object.assign(invoice.items[target.closest('tr').dataset.index], {
+    rate: match.rate,
+    tax: match.tax,
+  });
+  renderRows();
   update();
 });
 showTab('dash');
